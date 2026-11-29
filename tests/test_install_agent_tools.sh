@@ -260,7 +260,22 @@ test_replaces_outdated_node_before_agent_tool_checks() {
   run_installer $'y\nn\nn\nn\nn\nn\n' > "$TEST_ROOT/output.txt" 2>&1
 
   grep -Fxq 'dnf|install -y nodejs' "$TEST_ROOT/tool.log" || fail "missing Node.js 22 upgrade"
-  grep -Fq 'Node.js 22.x and npm are missing or out of policy.' "$TEST_ROOT/output.txt" || fail "missing Node.js policy prompt"
+  grep -Fq 'Supported Node.js (22.x or 24.x) and npm are missing or out of policy.' "$TEST_ROOT/output.txt" || fail "missing Node.js policy prompt"
+}
+
+test_accepts_nodejs_24_and_installs_npm_backed_tools() {
+  setup_repo
+  trap cleanup_repo RETURN
+  write_fake_node v24.18.0
+
+  run_installer $'y\nn\ny\ny\ny\n' > "$TEST_ROOT/output.txt" 2>&1
+
+  grep -Fxq 'npm|install -g @earendil-works/pi-coding-agent' "$TEST_ROOT/tool.log" || fail "missing Pi installation for Node.js 24"
+  grep -Fxq 'npm|install -g obsidian-headless' "$TEST_ROOT/tool.log" || fail "missing Obsidian Headless installation for Node.js 24"
+  grep -Fxq 'npm|install -g @openai/codex' "$TEST_ROOT/tool.log" || fail "missing Codex installation for Node.js 24"
+  grep -Fxq 'npm|install -g @anthropic-ai/claude-code' "$TEST_ROOT/tool.log" || fail "missing Claude Code installation for Node.js 24"
+  grep -Fq "pi|personal|$TEST_ROOT/home/.pi-personal|update --extensions" "$TEST_ROOT/tool.log" || fail "missing personal Pi reconciliation for Node.js 24"
+  grep -Fq "pi|work|$TEST_ROOT/home/.pi-work|update --extensions" "$TEST_ROOT/tool.log" || fail "missing work Pi reconciliation for Node.js 24"
 }
 
 test_offers_user_local_npm_prefix_when_global_prefix_is_system_owned() {
@@ -329,7 +344,7 @@ test_missing_node_package_manager_never_runs_nodesource_setup() {
   TEST_PATH="$TEST_ROOT/fake-bin" run_installer $'y\nn\n' > "$TEST_ROOT/output.txt" 2>&1
 
   assert_log_line_count 0
-  grep -Fq "Cannot install Node.js 22.x: required command 'dnf' is unavailable." "$TEST_ROOT/output.txt" || fail "missing package-manager prerequisite error"
+  grep -Fq "Cannot install Node.js 22.x fallback: required command 'dnf' is unavailable." "$TEST_ROOT/output.txt" || fail "missing package-manager prerequisite error"
 }
 
 test_default_no_skips_nodejs_and_all_tool_installers() {
@@ -339,7 +354,7 @@ test_default_no_skips_nodejs_and_all_tool_installers() {
   run_installer '' > "$TEST_ROOT/output.txt" 2>&1
 
   assert_log_line_count 0
-  grep -Fq 'Skipped Node.js 22.x and npm (no answer received).' "$TEST_ROOT/output.txt" || fail "missing default-no Node.js skip message"
+  grep -Fq 'Skipped Node.js 22.x fallback and npm (no answer received).' "$TEST_ROOT/output.txt" || fail "missing default-no Node.js skip message"
 }
 
 test_declining_out_of_policy_nodejs_skips_all_npm_agent_installs() {
@@ -403,6 +418,7 @@ run_test() {
 run_test test_replaces_out_of_policy_nodejs_then_installs_approved_agent_tools_and_reconciles_profiles
 run_test test_installs_nodejs_22_from_deb_nodesource_on_ubuntu
 run_test test_replaces_outdated_node_before_agent_tool_checks
+run_test test_accepts_nodejs_24_and_installs_npm_backed_tools
 run_test test_offers_user_local_npm_prefix_when_global_prefix_is_system_owned
 run_test test_declining_user_local_npm_prefix_leaves_system_prefix_unchanged
 run_test test_user_local_npm_prefix_needs_no_remediation
