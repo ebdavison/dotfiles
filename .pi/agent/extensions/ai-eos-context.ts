@@ -40,10 +40,17 @@ type AgentRunMemoryState = {
   prompt: string;
 };
 
+export type MemoryCheckpointEnvironment = {
+  PI_ENV?: string;
+  PI_CLIENT?: string;
+  PI_PROJECT?: string;
+};
+
 export type MemoryCheckpointInput = {
   title: string;
-  tag: string;
+  tag?: string;
   client?: string;
+  project?: string;
   repo?: string;
   branch?: string;
   task: string;
@@ -179,9 +186,45 @@ function referencesAiEosMemory(inputText: string, root: string): boolean {
   return inputText.includes(path.join(root, "memory")) || inputText.includes(".ai-eos/memory") || inputText.includes("Memory ");
 }
 
+function defaultTag(environment: MemoryCheckpointEnvironment): string {
+  return environment.PI_ENV?.trim().toLowerCase() === "work" ? "Work" : "Personal";
+}
+
+export function normalizeMemoryCheckpoint(
+  input: MemoryCheckpointInput,
+  environment: MemoryCheckpointEnvironment = process.env,
+): MemoryCheckpointInput {
+  const normalized = { ...input };
+  if (!normalized.tag?.trim()) {
+    normalized.tag = defaultTag(environment);
+  }
+  if (!normalized.client?.trim() && environment.PI_CLIENT?.trim()) {
+    normalized.client = environment.PI_CLIENT;
+  }
+  if (!normalized.project?.trim() && environment.PI_PROJECT?.trim()) {
+    normalized.project = environment.PI_PROJECT;
+  }
+  return normalized;
+}
+
+function sessionMetadataLines(environment: MemoryCheckpointEnvironment = process.env): string[] {
+  const lines = [`- Tag: ${defaultTag(environment)}`];
+  if (environment.PI_CLIENT?.trim()) {
+    lines.push(`- Client: ${environment.PI_CLIENT.trim()}`);
+  }
+  if (environment.PI_PROJECT?.trim()) {
+    lines.push(`- Project: ${environment.PI_PROJECT.trim()}`);
+  }
+  return lines;
+}
+
 export function buildMemoryCheckpointInstructions(root: string, now = new Date()): string {
   const dailyPath = dailyMemoryPath(root, now);
   return [
+    "## Active session metadata",
+    ...sessionMetadataLines(),
+    "Use these values as defaults for AI-EOS checkpoint Tag, Client, and Project unless the work explicitly belongs elsewhere.",
+    "",
     "## Required AI-EOS memory checkpoint gate",
     "Before the final answer on any turn involving troubleshooting, implementation, operational advice, infrastructure/configuration diagnosis, databases, backups, security, or client-service work, decide whether a durable memory checkpoint is required.",
     "If the session learned, fixed, diagnosed, implemented, or decided anything significant, call ai_eos_memory_checkpoint before the final answer.",
@@ -197,11 +240,14 @@ export function renderMemoryCheckpoint(input: MemoryCheckpointInput): string {
   const lines = [
     `## ${input.title.trim()}`,
     "",
-    `- Tag: ${input.tag.trim() || "Personal"}`,
+    `- Tag: ${input.tag?.trim() || "Personal"}`,
   ];
 
   if (input.client?.trim()) {
     lines.push(`- Client: ${input.client.trim()}`);
+  }
+  if (input.project?.trim()) {
+    lines.push(`- Project: ${input.project.trim()}`);
   }
   if (input.repo?.trim()) {
     lines.push(`- Repo: ${input.repo.trim()}`);
@@ -469,11 +515,12 @@ export default function (pi: ExtensionAPI) {
     parameters: {
       type: "object",
       additionalProperties: false,
-      required: ["title", "tag", "task", "context"],
+      required: ["title", "task", "context"],
       properties: {
         title: { type: "string", description: "Markdown heading for the memory entry, without leading ##." },
-        tag: { type: "string", description: "Usually Personal or Work." },
-        client: { type: "string", description: "Client identifier such as RETIRE01 when relevant." },
+        tag: { type: "string", description: "Usually Personal or Work; defaults from PI_ENV." },
+        client: { type: "string", description: "Client identifier such as RETIRE01 when relevant; defaults from PI_CLIENT." },
+        project: { type: "string", description: "Logical project/workstream; defaults from PI_PROJECT." },
         repo: { type: "string", description: "Repository or system path when relevant." },
         branch: { type: "string", description: "Git branch when relevant." },
         task: { type: "string", description: "Brief task summary." },
@@ -486,7 +533,8 @@ export default function (pi: ExtensionAPI) {
     },
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const root = aiEosHome();
-      const result = appendMemoryCheckpoint(root, params as MemoryCheckpointInput);
+      const input = normalizeMemoryCheckpoint(params as MemoryCheckpointInput);
+      const result = appendMemoryCheckpoint(root, input);
       const state = runStateBySession.get(sessionKey(ctx));
       if (state) {
         state.usedCheckpointTool = true;

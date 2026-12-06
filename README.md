@@ -73,6 +73,23 @@ Profile symlinks are created under `~/.pi-personal` and `~/.pi-work` for shared 
 
 After deploying, restart Pi or run `/reload` in existing sessions.
 
+### Pi profile metadata
+
+Use the profile wrappers to set independent AI-EOS client and logical project metadata:
+
+```bash
+pi-personal --client RETIRE01 --project accounting-automation
+pi-work --client PAEKMA01 --project medallia-compaction
+```
+
+`pi-work` defaults to `Client: Cisco` when no client is supplied. Personal sessions do not inherit that work default. Use `-c`/`--client` and `-p`/`--project`; place `--` before Pi arguments that should not be parsed by the wrapper:
+
+```bash
+pi-personal --project OIC -- --model local --client forwarded-to-pi
+```
+
+AI-EOS checkpoints use `Project:` for the logical workstream and `Repo:` for the actual repository or system path. The active profile supplies missing `Tag`, `Client`, and `Project` values; explicit checkpoint values remain authoritative.
+
 ### Agent tool installation
 
 On Linux, use [`bin/install-agent-tools`](bin/install-agent-tools) to check for and optionally install Node.js 22.x/npm, Pi, Herdr, Obsidian Headless, Codex, and Claude Code. Node.js must be 22.x; missing or out-of-policy versions use the NodeSource 22.x repository and `apt-get` (Debian/Ubuntu) or `dnf` (Fedora/RHEL). Each missing or out-of-policy tool displays its install command and requires an explicit confirmation; Node.js setup also requires confirmation before using `sudo` and the NodeSource setup script.
