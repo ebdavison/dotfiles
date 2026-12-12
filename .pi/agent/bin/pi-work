@@ -16,8 +16,9 @@ case "$launcher_name" in
 esac
 
 config_dir="$HOME/.pi-${env_name}"
-shared_root="/opt/Data/Personal/NextCloud/Notes/AI_Setup"
+shared_root="$HOME/.ai-eos"
 client_arg=""
+company_arg=""
 project_arg=""
 remaining_args=()
 
@@ -29,6 +30,18 @@ while [[ $# -gt 0 ]]; do
   fi
 
   case "$1" in
+    --company)
+      if [[ $# -lt 2 ]]; then
+        echo "$1 requires a company value" >&2
+        exit 2
+      fi
+      company_arg="$2"
+      if [[ ! "$company_arg" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+        echo "Invalid company value: $company_arg" >&2
+        exit 2
+      fi
+      shift 2
+      ;;
     -c|--client)
       if [[ $# -lt 2 ]]; then
         echo "$1 requires a client value" >&2
@@ -57,6 +70,10 @@ auto_link() {
   ln -sfn "$1" "$2"
 }
 
+if [[ -n "$company_arg" ]]; then
+  config_dir="$config_dir/companies/$company_arg"
+fi
+
 mkdir -p "$config_dir"
 auto_link "$shared_root/AGENTS.md" "$config_dir/AGENTS.md"
 auto_link "$shared_root/SOUL.md" "$config_dir/SOUL.md"
@@ -68,7 +85,7 @@ auto_link "$HOME/.pi/agent/settings.json" "$config_dir/settings.json"
 export PI_CODING_AGENT_DIR="$config_dir"
 export PI_ENV="$env_name"
 if [[ "$env_name" == "work" ]]; then
-  export PI_CLIENT="${client_arg:-${PI_CLIENT:-Cisco}}"
+  export PI_CLIENT="${client_arg:-${company_arg:-${PI_CLIENT:-Cisco}}}"
 elif [[ -n "$client_arg" || -n "${PI_CLIENT:-}" ]]; then
   export PI_CLIENT="${client_arg:-$PI_CLIENT}"
 else
